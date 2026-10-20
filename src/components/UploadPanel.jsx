@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { UploadCloud, FileImage, X, Check, Loader2, AlertTriangle } from 'lucide-react';
 import { cn, Label, Badge, Button } from './ui/primitives';
 import { uploadScene, needsBbox, UPLOAD_ACCEPT, UPLOAD_MAX_BYTES }
@@ -85,6 +85,21 @@ export default function UploadPanel({ uploads = [], selectedId = null,
   const [error, setError] = useState(null);
 
   const locked = disabled || busy || !backendOnline;
+
+  // A file dropped anywhere but the zone -- or on the zone while it is
+  // locked -- would otherwise be opened by the browser itself, navigating
+  // the tab away from the app.
+  useEffect(() => {
+    const swallow = (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+    };
+    window.addEventListener('dragover', swallow);
+    window.addEventListener('drop', swallow);
+    return () => {
+      window.removeEventListener('dragover', swallow);
+      window.removeEventListener('drop', swallow);
+    };
+  }, []);
   const bboxCheck = showBbox ? readBbox(bbox) : null;
   const ready = file && !busy && (!showBbox || bboxCheck?.value)
     && (!showBands || bandOrder.trim());
@@ -151,18 +166,28 @@ export default function UploadPanel({ uploads = [], selectedId = null,
         {!backendOnline && <Badge tone="caution">needs the backend</Badge>}
       </div>
 
-      {/* Drop zone, also a button for keyboard and click users. */}
+      {/* Drop zone, also a button for keyboard and click users. Not a native
+          <button disabled>: browsers deliver no drag events to a disabled
+          control, so a drop on a locked zone would open the file. */}
       {!file && (
-        <button
-          type="button"
-          disabled={locked}
-          onClick={() => inputRef.current?.click()}
+        <div
+          role="button"
+          tabIndex={locked ? -1 : 0}
+          aria-disabled={locked}
+          onClick={() => { if (!locked) inputRef.current?.click(); }}
+          onKeyDown={(e) => {
+            if (!locked && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
           onDragOver={(e) => { e.preventDefault(); if (!locked) setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
           className={cn(
             'w-full rounded-lg border border-dashed px-4 py-5 text-center',
-            'transition-colors duration-150',
+            'cursor-pointer transition-colors duration-150',
+            'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
             dragging ? 'border-accent bg-accent-subtle'
               : 'border-line hover:border-line-strong hover:bg-surface-2/60',
             locked && 'opacity-50 cursor-not-allowed',
@@ -176,7 +201,7 @@ export default function UploadPanel({ uploads = [], selectedId = null,
             GeoTIFF, PNG or JPEG · up to {formatMB(UPLOAD_MAX_BYTES)} ·
             {' '}0.64-10.24 km per side
           </div>
-        </button>
+        </div>
       )}
       <input
         ref={inputRef}

@@ -9,8 +9,8 @@ import { cn, Label, Badge } from './ui/primitives';
  * The loop is the project's contribution, so its reasoning gets its own
  * surface rather than living only in the log stream: which rules failed,
  * why, and how much of the scene went back to the generator. Rules a scene
- * could not be judged on (an RGB upload has no NIR for R2 and R3) are left
- * out, never shown as passed.
+ * could not be judged on (an RGB upload has no NIR for R2 and R3) are shown
+ * as n/a, never as passed.
  */
 
 const OUTCOME = {
@@ -22,23 +22,27 @@ const OUTCOME = {
 
 const RULE_NAMES = { R1: 'gravity', R2: 'growth', R3: 'red edge',
                      R4: 'conservation' };
+const ALL_RULES = Object.keys(RULE_NAMES);
 
 function RuleChips({ evaluated, failed }) {
   if (!evaluated?.length) return null;
   return (
     <div className="flex flex-wrap gap-1">
-      {evaluated.map((id) => {
-        const bad = failed.includes(id);
+      {ALL_RULES.map((id) => {
+        const judged = evaluated.includes(id);
+        const bad = judged && failed.includes(id);
+        const state = !judged ? 'not evaluated' : bad ? 'failed' : 'passed';
         return (
           <span
             key={id}
-            title={`${id} ${RULE_NAMES[id] ?? ''}: ${bad ? 'failed' : 'passed'}`}
+            title={`${id} ${RULE_NAMES[id]}: ${state}`}
             className={cn(
               'font-mono text-micro px-1.5 py-px rounded border',
-              bad ? 'border-critical/40 bg-critical/10 text-critical'
+              !judged ? 'border-dashed border-line text-ink-tertiary/60'
+                : bad ? 'border-critical/40 bg-critical/10 text-critical'
                   : 'border-line text-ink-tertiary')}
           >
-            {id}
+            {id}{!judged && ' n/a'}
           </span>
         );
       })}
