@@ -267,13 +267,25 @@ class Settings(BaseSettings):
     max_annual_ndvi_delta: float = 0.35
     min_outside_ssim: float = 0.90
 
+    # --- Demo mode ---
+    # When on, a simulation whose (region, intervention text) was recorded
+    # with backend/scripts/cache_demo_run.py is replayed from the recording
+    # -- streamed node by node at a realistic pace -- instead of being run.
+    # Anything not recorded, and every upload, still runs live.
+    demo_mode: bool = False
+
     # --- Paths ---
     cache_dir: Path = BACKEND_DIR / "data" / "cache"
     static_dir: Path = BACKEND_DIR / "static"
 
+    @property
+    def demo_cache_dir(self) -> Path:
+        return self.static_dir / "demo_cache"
+
     def ensure_dirs(self) -> None:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.static_dir.mkdir(parents=True, exist_ok=True)
+        self.demo_cache_dir.mkdir(parents=True, exist_ok=True)
 
 
 settings = Settings()

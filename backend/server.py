@@ -15,6 +15,9 @@ the Generator retry; a single response at the end shows the transcript after
 the drama is over. The SSE path streams node-by-node so the loop is visible
 as it happens.
 
+With DEMO_MODE on, both paths answer a recorded (region, intervention) from
+backend/static/demo_cache/ instead of running the graph; see demo_cache.py.
+
 Run:  uvicorn backend.server:app --reload --port 8000
 """
 
@@ -36,6 +39,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
+from backend import demo_cache
 from backend.config import REGIONS, settings
 from backend.data_engine import indices, raster_io
 
@@ -94,6 +98,7 @@ class HealthResponse(BaseModel):
     generator_backend: str
     planner_model: str
     regions: List[str]
+    demo_mode: bool = False
 
 
 # --------------------------------------------------------------------------
@@ -368,6 +373,7 @@ def health() -> HealthResponse:
         planner_model=settings.gemini_model if settings.gemini_api_key
         else "keyword-fallback",
         regions=sorted(REGIONS),
+        demo_mode=settings.demo_mode,
     )
 
 
@@ -496,6 +502,15 @@ def simulate(req: SimulateRequest) -> Dict[str, Any]:
 
     _check_target(req)
 
+    recording = _demo_recording(req)
+    if recording is not None:
+        record = demo_cache.load(recording)
+        if record is not None:
+            logger.info("DEMO_MODE: replaying %s", recording.name)
+            response = demo_cache.replay_blocking(record)
+            _prune_runs()
+            return response
+
     run_id = uuid.uuid4().hex[:12]
     started = time.time()
     try:
@@ -519,8 +534,44 @@ def simulate(req: SimulateRequest) -> Dict[str, Any]:
 def simulate_async(req: SimulateRequest) -> Dict[str, str]:
     _check_target(req)
     job_id = _new_job(req)
+    _JOBS[job_id]["demo"] = _demo_recording(req)
     return {"job_id": job_id,
             "stream_url": f"/api/stream/{job_id}"}
+
+
+def _demo_recording(req: SimulateRequest) -> Optional[Path]:
+    """The recording demo mode replays for this request, if any.
+
+    Uploads are never replayed: their ids are minted per upload, so a
+    recording could only ever describe some other file.
+    """
+    if req.upload_id:
+        return None
+    return demo_cache.find(req.region_id, req.intervention_text,
+                           req.target_years)
+
+
+async def _demo_stream(job: Dict[str, Any], path: Path):
+    """Replay a recording through the same SSE events as a live run."""
+    record = await asyncio.to_thread(demo_cache.load, path)
+    if record is None:
+        # Deleted or corrupted since the job was queued.
+        job.update(status="error", error="demo recording unavailable")
+        yield {"event": "error",
+               "data": json.dumps({"message": "demo recording unavailable"})}
+        return
+    logger.info("DEMO_MODE: replaying %s", path.name)
+    try:
+        async for item in demo_cache.replay_events(record):
+            yield item
+        payload = await asyncio.to_thread(demo_cache.materialise, record)
+        _prune_runs()
+        job.update(status="done", result=payload)
+        yield {"event": "complete", "data": json.dumps(payload)}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Demo replay failed")
+        job.update(status="error", error=str(exc))
+        yield {"event": "error", "data": json.dumps({"message": str(exc)})}
 
 
 # The graph's fixed edges. The critic's outgoing edge is decided by
@@ -604,6 +655,10 @@ async def stream(job_id: str):
     if job["status"] in ("running", "done"):
         raise HTTPException(409, f"Job '{job_id}' is already {job['status']}; "
                                  f"fetch /api/result/{job_id}")
+
+    if job.get("demo") is not None:
+        job["status"] = "running"
+        return EventSourceResponse(_demo_stream(job, job["demo"]))
 
     req: SimulateRequest = job["request"]
     queue: asyncio.Queue = asyncio.Queue()
