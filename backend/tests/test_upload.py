@@ -26,6 +26,7 @@ import warnings
 from pathlib import Path
 
 import numpy as np
+import pytest
 import rasterio
 from rasterio.transform import from_bounds
 from rasterio.warp import transform_bounds
@@ -254,7 +255,14 @@ def test_rejections():
           "oversized, repeated bands, bad type -- all refused with reasons")
 
 
-def test_endpoint(rgb_png: Path, bbox):
+def test_endpoint():
+    scene = _region_scene()
+    rgb_png = TMP / "endpoint.png"
+    raster_io.render_rgb(scene.rgb, rgb_png)
+    _check_endpoint(rgb_png, _lonlat_bbox(scene))
+
+
+def _check_endpoint(rgb_png: Path, bbox):
     from fastapi.testclient import TestClient
     import backend.server as server
 
@@ -303,6 +311,13 @@ def test_endpoint(rgb_png: Path, bbox):
         server._prune_runs = original_prune
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _cleanup_after_module():
+    """Under pytest run() is not called, so clean up here instead."""
+    yield
+    _cleanup()
+
+
 def _cleanup():
     for upload_id in CREATED_UPLOADS:
         key = f"upload_{upload_id}"
@@ -327,10 +342,7 @@ def run() -> int:
         test_dem_alignment()
         test_geotiff_roundtrip_matches_region()
         test_rgb_png_degrades_honestly()
-        scene = _region_scene()
-        png = TMP / "endpoint.png"
-        raster_io.render_rgb(scene.rgb, png)
-        test_endpoint(png, _lonlat_bbox(scene))
+        test_endpoint()
     finally:
         _cleanup()
     print("-" * 74)

@@ -40,6 +40,7 @@ import sys
 import warnings
 
 import numpy as np
+import pytest
 from PIL import Image
 
 warnings.filterwarnings("ignore")
@@ -82,6 +83,12 @@ def _scenes():
             state.update(node(state))
         out.append((rid, state))
     return out
+
+
+@pytest.fixture(scope="module")
+def scenes():
+    """Under pytest; run() builds the same list itself."""
+    return _scenes()
 
 
 def _windows(state):
