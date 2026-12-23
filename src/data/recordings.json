@@ -1,0 +1,22 @@
+[
+  {
+    "id": "3ec143f25716",
+    "region_id": "kadapa",
+    "title": "Three check-dams",
+    "text": "Build 3 series check-dams along the main dry stream bed in Kadapa to trap monsoon runoff and recharge shallow aquifers.",
+    "recorded_at": "2026-10-20T22:16:45+00:00",
+    "seconds": 66,
+    "passes": 1,
+    "approved": true
+  },
+  {
+    "id": "0017855ecd5f",
+    "region_id": "kadapa",
+    "title": "A 120-hectare forest",
+    "text": "Afforest 120 hectares of degraded upper-catchment slope in Kadapa with native drought-hardy species.",
+    "recorded_at": "2026-10-20T22:47:04+00:00",
+    "seconds": 272,
+    "passes": 3,
+    "approved": false
+  }
+]

@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Layers, ShieldCheck, Satellite, GitBranch } from 'lucide-react';
 import { Button, Label, cn } from './ui/primitives';
+import { REPLAY } from '../services/replay';
 
 /**
  * Entry point.
@@ -108,8 +109,8 @@ export default function LandingPage({ onEnter }) {
             Rural water and land interventions in semi-arid India are funded
             without any way to see the outcome. This engine generates the
             satellite image of that outcome. Five specialised agents plan the
-            intervention against real terrain, and a physics critic rejects
-            and regenerates anything that could not physically occur.
+            intervention against real terrain, and a physics critic sends
+            back pictures that break its rules, up to three times.
           </motion.p>
 
           <motion.p
@@ -118,8 +119,8 @@ export default function LandingPage({ onEnter }) {
           >
             Water cannot rest on a slope. Vegetation cannot outgrow its
             biological rate. Terrain outside the intervention must survive
-            untouched. The critic enforces all of it, and shows you every
-            pixel it threw away.
+            untouched. The critic checks all of it, and shows you the pixels
+            it objected to.
           </motion.p>
 
           <motion.div {...rise(0.6)} className="mt-8 flex items-center gap-5">
@@ -127,7 +128,8 @@ export default function LandingPage({ onEnter }) {
               Enter command center
             </Button>
             <span className="text-micro text-ink-tertiary hidden sm:block">
-              Live Sentinel-2 · Copernicus DEM
+              {REPLAY ? 'Two real runs, recorded in October 2026'
+                : 'Live Sentinel-2 · Copernicus DEM'}
             </span>
           </motion.div>
         </main>

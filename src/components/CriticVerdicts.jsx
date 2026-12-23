@@ -82,8 +82,8 @@ export default function CriticVerdicts({ verdicts = [], isRunning = false,
                     v.outcome === 'retry' ? 'border-critical/25 bg-critical/5'
                       : 'border-line bg-surface-2/50')}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-micro text-ink-tertiary tabular-nums">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-micro text-ink-tertiary tabular-nums whitespace-nowrap">
                       pass {v.iteration}
                     </span>
                     <Badge tone={o.tone} icon={o.icon}>{o.label}</Badge>

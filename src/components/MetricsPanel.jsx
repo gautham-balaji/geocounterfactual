@@ -17,7 +17,8 @@ const RING_C = 2 * Math.PI * RING_R;
 export default function MetricsPanel({ selectedRegion, activePreset,
                                        simulationResult, liveResult = null }) {
   const reduce = useReducedMotion();
-  const isLive = Boolean(liveResult && liveResult.source === 'backend');
+  const recorded = liveResult?.source === 'replay';
+  const isLive = recorded || liveResult?.source === 'backend';
   const md = liveResult?.metrics_delta;
 
   const metrics = isLive
@@ -87,7 +88,7 @@ export default function MetricsPanel({ selectedRegion, activePreset,
             </h3>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Badge tone={isLive ? 'positive' : 'neutral'}>
-                {isLive ? 'Live' : 'Mock'}
+                {recorded ? 'Recorded' : isLive ? 'Live' : 'Mock'}
               </Badge>
               {isLive && liveResult?.scene_source && (
                 <Badge tone="info">

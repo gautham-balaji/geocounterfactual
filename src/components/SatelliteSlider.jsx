@@ -111,7 +111,7 @@ export default function SatelliteSlider({
           className="relative w-full rounded-xl overflow-hidden bg-surface-1 border border-line"
         >
           {activeLayer === 'optical' ? (
-            <RasterLayer src={preview.src} alt="Uploaded scene" />
+            <RasterLayer src={preview.src} alt={preview.label} />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
               <span className="font-mono text-micro text-ink-tertiary">

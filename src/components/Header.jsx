@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Play, Database, GitBranch } from 'lucide-react';
 import { checkHealth } from '../services/api';
+import { REPLAY } from '../services/replay';
 import { cn, Badge } from './ui/primitives';
 
 const TABS = [
   { id: 'simulator', label: 'Command center', icon: Play },
-  { id: 'methodology', label: 'Data & methodology', icon: Database },
+  { id: 'methodology', label: 'Methodology', icon: Database },
 ];
 
 export default function Header({ activeTab, setActiveTab }) {
@@ -18,6 +19,7 @@ export default function Header({ activeTab, setActiveTab }) {
     let cancelled = false;
     const poll = () => checkHealth().then((h) => { if (!cancelled) setHealth(h); });
     poll();
+    if (REPLAY) return () => { cancelled = true; };
     const id = setInterval(poll, 20000);
     return () => { cancelled = true; clearInterval(id); };
   }, []);
@@ -27,7 +29,7 @@ export default function Header({ activeTab, setActiveTab }) {
 
   return (
     <header className="sticky top-0 z-50 border-b border-line bg-surface-base/85 backdrop-blur-xl">
-      <div className="max-w-[1600px] mx-auto px-6 sm:px-8 lg:px-10 h-14 flex items-center justify-between gap-8">
+      <div className="max-w-[1600px] mx-auto px-6 sm:px-8 lg:px-10 h-14 flex items-center justify-between gap-3 sm:gap-8">
         {/* Wordmark */}
         <button
           onClick={() => setActiveTab('simulator')}
@@ -55,14 +57,14 @@ export default function Header({ activeTab, setActiveTab }) {
                 key={id}
                 onClick={() => setActiveTab(id)}
                 className={cn(
-                  'relative flex items-center gap-2 px-3 h-14 text-label font-medium',
+                  'relative flex items-center gap-2 px-2 sm:px-3 h-14 text-label font-medium',
                   'transition-colors duration-150',
                   isActive
                     ? 'text-ink-primary'
                     : 'text-ink-tertiary hover:text-ink-secondary',
                 )}
               >
-                <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <Icon className="w-3.5 h-3.5 hidden sm:block" strokeWidth={1.75} />
                 <span className="whitespace-nowrap">{label}</span>
                 {isActive && (
                   <span className="absolute inset-x-2 bottom-0 h-px bg-accent" />
@@ -79,7 +81,8 @@ export default function Header({ activeTab, setActiveTab }) {
               className={cn('w-1.5 h-1.5 rounded-full mr-0.5',
                 online ? 'bg-positive' : 'bg-ink-tertiary')}
             />
-            {health === null ? 'Checking' : online ? 'Backend live' : 'Offline · mock data'}
+            {health === null ? 'Checking' : health.replay ? 'Recorded runs'
+              : online ? 'Backend live' : 'Offline · mock data'}
           </Badge>
           {online && (
             <Badge tone={geeUp ? 'info' : 'caution'}>

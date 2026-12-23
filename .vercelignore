@@ -1,0 +1,5 @@
+# The hosted copy only replays recorded runs, so the server stays behind.
+backend/
+notebooks/
+academic_supplement/
+docs/

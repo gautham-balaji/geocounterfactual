@@ -991,7 +991,7 @@ export const MOCK_METHODOLOGY_CARDS = [
       'Cyclic Graph State Machine',
       'Feedback tensor mask transmission',
       'Quantitative violation score calculation',
-      'Proven 42% reduction in generative hallucinations'
+      'With feedback, runs that broke a rule fell from 4 of 30 to 1 of 30'
     ]
   }
 ];

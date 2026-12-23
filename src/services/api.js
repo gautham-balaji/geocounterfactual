@@ -10,6 +10,7 @@
  */
 
 import { MOCK_REGIONS } from '../data/mockData';
+import { REPLAY, replayStreaming } from './replay';
 
 // Relative by default so Vite's proxy handles it (no CORS preflight).
 // Override with VITE_API_BASE to point at a backend on another host.
@@ -33,6 +34,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
 
 /** Is the backend reachable? Never throws. */
 export async function checkHealth() {
+  if (REPLAY) return { online: false, replay: true };
   try {
     const res = await fetchWithTimeout(`${API_BASE}/api/health`, {},
       HEALTH_TIMEOUT_MS);
@@ -135,6 +137,8 @@ export async function simulateStreaming({ regionId, interventionText,
                                           targetYears = 5, bbox = null,
                                           uploadId = null,
                                           onNode = () => {} }) {
+  if (REPLAY) return replayStreaming({ interventionText, onNode });
+
   const degrade = (reason) => (uploadId
     ? { source: 'error', error: reason }
     : { ...buildMockResult(regionId, interventionText),

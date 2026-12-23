@@ -5,11 +5,12 @@ import Header from './components/Header';
 import LandingPage from './components/LandingPage';
 import SimulatorView from './components/SimulatorView';
 import MethodologyView from './components/MethodologyView';
+import { REPLAY, RECORDINGS } from './services/replay';
 
 export default function App() {
   const [entered, setEntered] = useState(false);
   const [activeTab, setActiveTab] = useState('simulator');
-  const [activeRegionId, setActiveRegionId] = useState('anantapur');
+  const [activeRegionId, setActiveRegionId] = useState(REPLAY ? RECORDINGS[0].region_id : 'anantapur');
   // The agent stream lives inside the Command Center alongside the imagery,
   // so the separate flowchart tab is gone. Kept lifted so another consumer
   // can read the same run.

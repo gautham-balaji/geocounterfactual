@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useReducer } from 'react';
+import React, { useState, useEffect, useReducer, useRef } from 'react';
 import { Sparkles, MapPin, Send, Cpu, CheckCircle2, AlertTriangle,
-         FileText, Trees, ShieldCheck } from 'lucide-react';
+         FileText, Trees, ShieldCheck, Play } from 'lucide-react';
 import { cn, Panel, Button, Badge, Label, Divider } from './ui/primitives';
 import Globe3D from './Globe3D';
 import SatelliteSlider from './SatelliteSlider';
@@ -16,6 +16,7 @@ import { pipelineReducer, IDLE_PIPELINE, PIPELINE_NODES }
   from '../services/pipelineState';
 import RegionPicker from './RegionPicker';
 import UploadPanel from './UploadPanel';
+import { REPLAY, RECORDINGS, pictureToday } from '../services/replay';
 
 // Interventions for an uploaded scene. The region presets name their
 // region and carry that region's mock scores, neither of which belongs next
@@ -31,13 +32,19 @@ const UPLOAD_PRESETS = [
     text: 'Afforest 100 hectares of degraded upland with native dryland species.' },
 ];
 
+// The public copy has no server. It offers the runs it has recordings of.
+const REGIONS = REPLAY
+  ? MOCK_REGIONS.filter((r) => RECORDINGS.some((run) => run.region_id === r.id))
+  : MOCK_REGIONS;
+
 const SPECTRAL_LABEL = { multispectral: 'Multispectral', rgb_nir: 'RGB + NIR',
                          rgb: 'RGB only' };
 
 export default function SimulatorView({ activeRegionId, setActiveRegionId, onLogsChange }) {
-  const selectedRegion = MOCK_REGIONS.find(r => r.id === activeRegionId) || MOCK_REGIONS[0];
-  const [selectedPresetId, setSelectedPresetId] = useState(selectedRegion.presets[0]?.id || 'checkdams');
-  const [inputText, setInputText] = useState(selectedRegion.presets[0]?.text || '');
+  const selectedRegion = REGIONS.find(r => r.id === activeRegionId) || REGIONS[0];
+  const regionPresets = REPLAY ? RECORDINGS : selectedRegion.presets;
+  const [selectedPresetId, setSelectedPresetId] = useState(regionPresets[0]?.id || 'checkdams');
+  const [inputText, setInputText] = useState(regionPresets[0]?.text || '');
   const [activeLayer, setActiveLayer] = useState('optical');
 
   const [isSimulating, setIsSimulating] = useState(false);
@@ -99,7 +106,7 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
     onLogsChange?.([]);
   }, [activeRegionId]);
 
-  const presets = selectedUpload ? UPLOAD_PRESETS : selectedRegion.presets;
+  const presets = selectedUpload ? UPLOAD_PRESETS : regionPresets;
   const activePreset = presets.find(p => p.id === selectedPresetId) || presets[0];
 
   // What the imagery describes. An upload has no catalogue entry, so the
@@ -158,11 +165,22 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
   };
 
   const handleSelectPreset = (preset) => {
+    // Each recording is its own run, so its result must not sit under another's name.
+    if (REPLAY && preset.id !== selectedPresetId) clearOutput();
     setSelectedPresetId(preset.id);
     setInputText(preset.text);
   };
 
+  // On a phone the pictures are below the button, so bring them into view.
+  const outputRef = useRef(null);
+  const showOutput = () => {
+    if (!REPLAY || window.innerWidth >= 1024) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    outputRef.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
+  };
+
   const handleRunSimulation = async () => {
+    showOutput();
     setIsSimulating(true);
     setSimStep(0);
     setResult(null);
@@ -207,7 +225,9 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
     if (payload.overlay_stats?.rejection_px > 0) {
       setActiveOverlays(new Set(['rejection', 'footprint']));
     } else if (payload.overlays) {
-      setActiveOverlays(new Set(['footprint']));
+      // Show the water a dam would hold, which is hard to spot without it.
+      const water = payload.overlay_stats?.impoundment_px > 0;
+      setActiveOverlays(new Set(water ? ['footprint', 'impoundment'] : ['footprint']));
     }
     setSimStep(6);
     setIsSimulating(false);
@@ -234,6 +254,11 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
             ['Bands', SPECTRAL_LABEL[selectedUpload.spectral_mode]
               ?? selectedUpload.spectral_mode],
             ['Rules', selectedUpload.critic_rules_evaluated.join(' ')],
+          ] : REPLAY ? [
+            ['Recorded', new Date(activePreset.recorded_at).toLocaleDateString('en-GB',
+              { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })],
+            ['Took', `${activePreset.seconds} s`],
+            ['Passes', activePreset.passes],
           ] : [
             ['Zone', selectedRegion.climateZone],
             ['NDVI', selectedRegion.baselineMetrics.ndvi],
@@ -253,13 +278,15 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
         {/* Left Column (5/12): 3D Globe + Intervention Input Panel */}
         <div className="lg:col-span-5 space-y-6">
           {/* 3D Interactive Rotating Earth Globe */}
-          <Globe3D
-            regions={MOCK_REGIONS}
-            selectedRegionId={selectedUpload ? null : activeRegionId}
-            freeTarget={freeTarget}
-            onPickTarget={(t) => setFreeTarget(t)}
-            onSelectRegion={handleSelectRegion}
-          />
+          {!REPLAY && (
+            <Globe3D
+              regions={REGIONS}
+              selectedRegionId={selectedUpload ? null : activeRegionId}
+              freeTarget={freeTarget}
+              onPickTarget={(t) => setFreeTarget(t)}
+              onSelectRegion={handleSelectRegion}
+            />
+          )}
 
           {/* Target status: free navigation is always allowed, simulation is
               not. Saying exactly why is better than a dead button. */}
@@ -290,9 +317,13 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
               <>
                 <CheckCircle2 className="w-4 h-4 text-positive shrink-0 mt-0.5" strokeWidth={1.75} />
                 <div>
-                  <div className="text-label text-ink-primary">Verified zone</div>
-                  <div className="text-micro text-ink-tertiary mt-0.5">
-                    Baseline, DEM and cloud-free window on file.
+                  <div className="text-label text-ink-primary">
+                    {REPLAY ? 'Real runs, played back' : 'Verified zone'}
+                  </div>
+                  <div className="text-micro text-ink-tertiary mt-0.5 leading-relaxed">
+                    {REPLAY
+                      ? 'New runs need a GPU, so this page has no server. The pictures, scores and messages are as recorded. Only the waiting is shortened.'
+                      : 'Baseline, DEM and cloud-free window on file.'}
                   </div>
                 </div>
               </>
@@ -317,21 +348,25 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
             )}
           </div>
 
-          <RegionPicker
-            regions={MOCK_REGIONS}
-            selectedId={selectedUpload ? null : activeRegionId}
-            onSelect={handleSelectRegion}
-            disabled={isSimulating}
-          />
+          {!REPLAY && (
+            <>
+              <RegionPicker
+                regions={REGIONS}
+                selectedId={selectedUpload ? null : activeRegionId}
+                onSelect={handleSelectRegion}
+                disabled={isSimulating}
+              />
 
-          <UploadPanel
-            uploads={uploads}
-            selectedId={uploadId}
-            onUploaded={handleUploaded}
-            onSelect={handleSelectUpload}
-            disabled={isSimulating}
-            backendOnline={backend.online}
-          />
+              <UploadPanel
+                uploads={uploads}
+                selectedId={uploadId}
+                onUploaded={handleUploaded}
+                onSelect={handleSelectUpload}
+                disabled={isSimulating}
+                backendOnline={backend.online}
+              />
+            </>
+          )}
 
           {/* Intervention Input Box & Preset Buttons */}
           <div className="space-y-4">
@@ -347,18 +382,22 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
               <textarea
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                rows={2}
+                rows={REPLAY ? 3 : 2}
+                readOnly={REPLAY}
+                aria-label="Intervention"
                 placeholder="e.g. Build 3 check-dams along the main stream bed"
                 className="w-full rounded-lg bg-surface-2 border border-line hover:border-line-strong focus:border-accent focus:outline-none p-3.5 text-body text-ink-primary placeholder-ink-tertiary resize-none transition-colors duration-150"
               />
-              <div className="absolute bottom-3 right-3 font-mono text-micro text-ink-tertiary">
-                {inputText.length} chars
-              </div>
+              {!REPLAY && (
+                <div className="absolute bottom-3 right-3 font-mono text-micro text-ink-tertiary">
+                  {inputText.length} chars
+                </div>
+              )}
             </div>
 
             {/* Presets List */}
             <div className="space-y-2">
-              <Label>Presets</Label>
+              <Label>{REPLAY ? 'Recorded runs' : 'Presets'}</Label>
               <div className="space-y-1.5">
                 {presets.map((preset) => {
                   const isSelected = preset.id === selectedPresetId;
@@ -399,7 +438,7 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
               title={!targetIsVerified
                 ? 'Simulation is restricted to verified pilot watersheds'
                 : undefined}
-              icon={isSimulating ? undefined : !targetIsVerified ? AlertTriangle : Sparkles}
+              icon={isSimulating ? undefined : !targetIsVerified ? AlertTriangle : REPLAY ? Play : Sparkles}
             >
               {isSimulating ? (
                 <>
@@ -409,7 +448,7 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
               ) : !targetIsVerified ? (
                 'Select a verified zone'
               ) : (
-                'Run simulation'
+                REPLAY ? 'Replay this run' : 'Run simulation'
               )}
             </Button>
 
@@ -477,7 +516,7 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
         </div>
 
         {/* Right Column (7/12): Satellite Slider + xAI + live terminal */}
-        <div className="lg:col-span-7 space-y-6">
+        <div ref={outputRef} className="lg:col-span-7 space-y-6 scroll-mt-20">
           {/* Before & After Satellite Image Slider */}
           <SatelliteSlider
             imagery={result?.imagery ?? null}
@@ -485,7 +524,9 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
             preview={selectedUpload && !result
               ? { src: selectedUpload.preview_url,
                   label: 'Uploaded scene · not yet simulated' }
-              : null}
+              : REPLAY && !result
+                ? { src: pictureToday(activePreset.id), label: 'The valley today, from Sentinel-2' }
+                : null}
             activePreset={activePreset}
             activeLayer={activeLayer}
             setActiveLayer={setActiveLayer}
@@ -546,7 +587,7 @@ export default function SimulatorView({ activeRegionId, setActiveRegionId, onLog
           </div>
 
           {/* Metrics & Physical Plausibility Audit Panel */}
-          {(!selectedUpload || result) && (
+          {(result || (!selectedUpload && !REPLAY)) && (
           <MetricsPanel
             selectedRegion={selectedRegion}
             activePreset={activePreset}
